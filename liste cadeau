@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liste Cadeau</title>
+<style>
+body { font-family:sans-serif; background:#f0f4f8; margin:0; padding:20px; }
+h1 { text-align:center; margin-bottom:20px; }
+.container { display:flex; gap:20px; }
+.sidebar { width:260px; background:white; padding:15px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+.main { flex:1; background:white; padding:15px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+input[type=text] { width:100%; padding:8px 12px; border-radius:8px; border:1px solid #d1d5db; margin-bottom:10px; }
+button { padding:6px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:600; margin:2px 0; }
+button.primary { background:#2563eb; color:white; }
+button.primary:hover { background:#1e40af; }
+button.ghost { background:transparent; color:#2563eb; border:1px solid rgba(37,99,235,0.3); }
+button.ghost:hover { background:rgba(37,99,235,0.1); }
+.part-btn, .subpart-btn { padding:8px 10px; margin-bottom:6px; border-radius:8px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; transition:0.2s; }
+.part-btn.active { background:linear-gradient(90deg,#eef2ff,#f8fbff); border-left:4px solid #2563eb; }
+.subpart-btn.active { background:#2563eb; color:white; border-left:4px solid #1e40af; }
+.card { background:#fff; padding:10px; border-radius:10px; margin-bottom:10px; box-shadow:0 4px 12px rgba(0,0,0,0.05); }
+.gift { display:flex; justify-content:space-between; padding:6px 10px; border-radius:8px; border:1px solid #e5e7eb; margin-top:6px; transition:0.2s; }
+.gift:hover { background:#f9fafb; }
+.gift span { display:flex; gap:10px; align-items:center; }
+#fileInput { display:none; }
+</style>
+</head>
+<body>
+<h1>Liste Cadeau</h1>
+<div class="container">
+  <div class="sidebar">
+    <input id="newPart" placeholder="Nouvelle partie">
+    <button id="addPartBtn" class="primary">Ajouter Partie</button>
+    <div id="partsList"></div>
+    <div style="margin-top:10px;">
+      <button id="exportBtn" class="ghost">Exporter JSON</button>
+      <button id="importBtn" class="ghost">Importer JSON</button>
+      <input type="file" id="fileInput" accept="application/json">
+    </div>
+  </div>
+  <div class="main">
+    <button id="addSubBtn" class="ghost" style="display:none;">Ajouter Sous-Partie</button>
+    <button id="addGiftBtn" class="primary" style="display:none;">Ajouter Cadeau</button>
+    <div id="subList"></div>
+    <div id="giftList"></div>
+  </div>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('listeCadeau')||'[]');
+let activePart = null;
+let activeSub = null;
+
+const partsList=document.getElementById('partsList');
+const subList=document.getElementById('subList');
+const giftList=document.getElementById('giftList');
+
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function save(){ localStorage.setItem('listeCadeau',JSON.stringify(data)); }
+
+function renderParts(){
+  partsList.innerHTML='';
+  data.forEach(p=>{
+    const div=document.createElement('div');
+    div.className='part-btn'+(p.id===activePart?' active':'');
+    div.textContent=p.name;
+    div.onclick=()=>{ activePart=p.id; activeSub=null; renderParts(); renderSubparts(); renderGifts(); };
+    const del=document.createElement('button'); del.textContent='🗑️';
+    del.onclick=(e)=>{ e.stopPropagation(); data=data.filter(x=>x.id!==p.id); if(activePart===p.id) activePart=null; save(); renderParts(); renderSubparts(); renderGifts(); };
+    div.appendChild(del);
+    partsList.appendChild(div);
+  });
+  document.getElementById('addSubBtn').style.display=activePart? 'inline':'none';
+  document.getElementById('addGiftBtn').style.display='none';
+  subList.innerHTML='';
+  giftList.innerHTML='';
+}
+
+function renderSubparts(){
+  subList.innerHTML='';
+  giftList.innerHTML='';
+  const part=data.find(p=>p.id===activePart);
+  if(!part) return;
+  part.subparts.forEach(sp=>{
+    const div=document.createElement('div');
+    div.className='subpart-btn'+(sp.id===activeSub?' active':'');
+    div.textContent=sp.name;
+    div.onclick=()=>{ activeSub=sp.id; renderSubparts(); renderGifts(); };
+    const del=document.createElement('button'); del.textContent='🗑️';
+    del.onclick=(e)=>{ e.stopPropagation(); part.subparts=part.subparts.filter(x=>x.id!==sp.id); if(activeSub===sp.id) activeSub=null; save(); renderSubparts(); renderGifts(); };
+    div.appendChild(del);
+    subList.appendChild(div);
+  });
+  document.getElementById('addGiftBtn').style.display=activeSub?'inline':'none';
+}
+
+function renderGifts(){
+  giftList.innerHTML='';
+  if(!activePart || !activeSub) return;
+  const sp=data.find(p=>p.id===activePart).subparts.find(s=>s.id===activeSub);
+  sp.gifts.forEach(g=>{
+    const div=document.createElement('div');
+    div.className='gift';
+    div.textContent=g.name+(g.tome?' • À partir du tome '+g.tome:'');
+    const del=document.createElement('button'); del.textContent='🗑️';
+    del.onclick=()=>{ sp.gifts=sp.gifts.filter(x=>x.id!==g.id); save(); renderGifts(); };
+    div.appendChild(del);
+    giftList.appendChild(div);
+  });
+}
+
+document.getElementById('addPartBtn').onclick=()=>{
+  const name=document.getElementById('newPart').value; if(!name) return alert('Nom requis');
+  data.push({id:uid(), name, subparts:[]}); document.getElementById('newPart').value='';
+  save(); renderParts();
+};
+document.getElementById('addSubBtn').onclick=()=>{
+  const name=prompt('Nom sous-partie'); if(!name) return;
+  const part=data.find(p=>p.id===activePart);
+  part.subparts.push({id:uid(), name, gifts:[]}); save(); renderSubparts();
+};
+document.getElementById('addGiftBtn').onclick=()=>{
+  const name=prompt('Nom cadeau'); if(!name) return;
+  const tome=prompt('À partir du tome ?')||'';
+  const sp=data.find(p=>p.id===activePart).subparts.find(s=>s.id===activeSub);
+  sp.gifts.push({id:uid(), name, tome}); save(); renderGifts();
+};
+
+document.getElementById('exportBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='liste-cadeau.json'; a.click();
+};
+document.getElementById('importBtn').onclick=()=>{ document.getElementById('fileInput').click(); };
+document.getElementById('fileInput').onchange=async(e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  const text=await f.text(); try{ data=JSON.parse(text); save(); renderParts(); } catch(err){ alert('Fichier invalide'); }
+};
+
+renderParts();
+</script>
+</body>
+</html>
